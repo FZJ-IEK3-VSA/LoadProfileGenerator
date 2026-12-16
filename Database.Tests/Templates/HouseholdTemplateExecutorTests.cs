@@ -91,15 +91,18 @@ namespace Database.Tests.Templates
                 dbp.AddNewDatePoint(new DateTime(2017, 6, 1), 0);
                 var ht = sim.HouseholdTemplates.CreateNewItem(sim.ConnectionString);
                 ht.MinTotalVacationDays = 30;
-                ht.MaxTotalVacationDays = 40;
+                ht.MaxTotalVacationDays = 31;
                 ht.MinNumberOfVacations = 1;
-                ht.MaxNumberOfVacations = 5;
+                ht.MaxNumberOfVacations = 2;
                 ht.AverageVacationDuration = 7;
                 ht.TemplateVacationType = TemplateVacationType.RandomlyGenerated;
                 ht.TimeProfileForVacations = dbp;
-                var r = new Random();
+                // Seed 0 selects the upper value for both two-value ranges.
+                var r = new Random(0);
                 var vac = HouseholdTemplateExecutor.GenerateVacation(ht, r, sim, "VacTest");
+                vac.VacationTimes.Count.Should().Be(ht.MaxNumberOfVacations);
                 var vacdays = vac.DurationInH / 24;
+                vacdays.Should().Be(ht.MaxTotalVacationDays);
                 Logger.Info("Total days taken: " + vacdays);
                 foreach (var vacVacationTime in vac.VacationTimes)
                 {

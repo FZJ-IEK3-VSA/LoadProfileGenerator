@@ -100,10 +100,10 @@ namespace Database.Templating {
                         throw new DataIntegrityException("An minimum number of vacations of 0 makes no sense..");
                     }
 
-                    var totalVacationDays = template.MinTotalVacationDays + rnd.Next(vacationSpan);
+                    var totalVacationDays = template.MinTotalVacationDays + rnd.Next(vacationSpan + 1);
 
                     // figure out the duration of the vacations
-                    var numberOfVacations = template.MinNumberOfVacations + rnd.Next(template.MaxNumberOfVacations - template.MinNumberOfVacations);
+                    var numberOfVacations = template.MinNumberOfVacations + rnd.Next(template.MaxNumberOfVacations - template.MinNumberOfVacations + 1);
                     var durations = new int[numberOfVacations];
                     for (var i = 0; i < durations.Length; i++) {
                         durations[i] = template.AverageVacationDuration;
