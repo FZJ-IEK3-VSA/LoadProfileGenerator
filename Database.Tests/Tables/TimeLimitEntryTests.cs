@@ -29,6 +29,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Linq;
 using Automation;
 using Common;
 using Common.Enums;
@@ -135,6 +136,58 @@ namespace Database.Tests.Tables
                 }
 
                 db.Cleanup();
+            }
+        }
+
+        [Theory]
+        [InlineData(PermissionMode.EveryXDay, 15, 120)]
+        [InlineData(PermissionMode.EveryXDay, 1, 120)]
+        [InlineData(PermissionMode.EveryXDay, 0, 120)]
+        [InlineData(PermissionMode.EveryXMonths, 15, 120)]
+        [InlineData(PermissionMode.EveryXWeeks, 15, 121)]
+        [InlineData(PermissionMode.EveryWorkday, 15, 121)]
+        [InlineData(PermissionMode.Yearly, 15, 121)]
+        [Trait(UnitTestCategories.Category, UnitTestCategories.BasicTest)]
+        public void RandomizedWindowUsesOneOffsetPerCalendarDay(PermissionMode mode, int amount, int allowedMinutes)
+        {
+            var entry = TimeLimitEntry.CreateDefaultEntry(-1, null, "", new ObservableCollection<DateBasedProfile>());
+            entry.RepeaterType = mode;
+            entry.StartWeek = 0;
+            entry.StartTimeTimeSpan = TimeSpan.FromHours(6);
+            entry.EndTimeTimeSpan = TimeSpan.FromHours(8);
+            entry.RandomizeTimeAmount = amount;
+
+            // The second Monday is January 1, the first eligible weekly, monthly and yearly date.
+            var start = new DateTime(2023, 12, 25);
+            const int days = 8;
+            const int minutesPerDay = 24 * 60;
+            var random = new AlternatingBoundsRandom();
+            var temperature = new TemperatureProfile("test", null, "", "", Guid.NewGuid().ToStrGuid());
+            var location = new GeographicLocation("", null, null, Guid.NewGuid().ToStrGuid());
+            var allowed = entry.GetOneYearArray(TimeSpan.FromMinutes(1), start, start.AddDays(days), temperature,
+                location, random, new List<VacationTimeframe>(), "test", out _, 0, 0, 0, 0);
+
+            random.OffsetDraws.Should().Be(amount == 0 ? 0 : days);
+            for (var day = 0; day < days; day++) {
+                var eligible = mode switch {
+                    PermissionMode.EveryXDay => true,
+                    PermissionMode.EveryWorkday => day != 5 && day != 6,
+                    _ => day == 7
+                };
+                var offset = day % 2 == 0 ? -amount : amount;
+                var firstMinute = day * minutesPerDay + 6 * 60 + offset;
+                var actual = Enumerable.Range(day * minutesPerDay, minutesPerDay).Where(i => allowed[i]);
+                actual.Should().Equal(Enumerable.Range(firstMinute, eligible ? allowedMinutes : 0));
+            }
+        }
+
+        private sealed class AlternatingBoundsRandom : Random
+        {
+            public int OffsetDraws { get; private set; }
+
+            public override int Next(int minValue, int maxValue)
+            {
+                return OffsetDraws++ % 2 == 0 ? minValue : maxValue - 1;
             }
         }
 

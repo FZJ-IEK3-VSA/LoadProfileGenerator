@@ -781,25 +781,25 @@ namespace Database.Tables.BasicElements
                 var repeatertypeFound = false;
                 // daily
                 if (_repeaterType == PermissionMode.EveryXDay) {
-                    repeatertypeFound = SetEveryDay(totalsteps, dts, mystarttime, myendtime, br, random);
+                    repeatertypeFound = SetEveryDay(dts, mystarttime, myendtime, br, random);
                 }
 
                 // workday
                 if (_repeaterType == PermissionMode.EveryWorkday) {
-                    repeatertypeFound = SetWorkday(totalsteps, dts, geoloc, random, mystarttime, myendtime, br,
+                    repeatertypeFound = SetWorkday(dts, geoloc, random, mystarttime, myendtime, br,
                         holidayKey, out bridgeDates);
                 }
                 // weekly
                 if (_repeaterType == PermissionMode.EveryXWeeks) {
-                    repeatertypeFound = SetWeekly(startDateTime, totalsteps, dts, mystarttime, myendtime, br, random);
+                    repeatertypeFound = SetWeekly(startDateTime, dts, mystarttime, myendtime, br, random);
                 }
                 // monthly
                 if (_repeaterType == PermissionMode.EveryXMonths) {
-                    repeatertypeFound = SetEveryXMonths(totalsteps, dts, mystarttime, myendtime, br, random);
+                    repeatertypeFound = SetEveryXMonths(dts, mystarttime, myendtime, br, random);
                 }
                 // yearly
                 if (_repeaterType == PermissionMode.Yearly) {
-                    repeatertypeFound = SetYearly(totalsteps, dts, mystarttime, myendtime, br, random);
+                    repeatertypeFound = SetYearly(dts, mystarttime, myendtime, br, random);
                 }
                 // temperature controlled
                 if (_repeaterType == PermissionMode.Temperature) {
@@ -912,6 +912,26 @@ namespace Database.Tables.BasicElements
             }
             SetTree(result);
         }
+
+        [JetBrains.Annotations.NotNull]
+        private IEnumerable<(int FirstStep, int EndStep, TimeSpan Start, TimeSpan End)> GetDailyWindows(
+            [JetBrains.Annotations.NotNull] DateTime[] dts, TimeSpan startTime, TimeSpan endTime, [JetBrains.Annotations.NotNull] Random random)
+        {
+            var firstStep = 0;
+            while (firstStep < dts.Length) {
+                var date = dts[firstStep].Date;
+                var endStep = firstStep + 1;
+                while (endStep < dts.Length && dts[endStep].Date == date) {
+                    endStep++;
+                }
+
+                // Draw before checking eligibility so skipped days consume the same number of offsets.
+                RandomizeTime(startTime, endTime, out var start, out var end, random);
+                yield return (firstStep, endStep, start, end);
+                firstStep = endStep;
+            }
+        }
+
         private void RandomizeTime(TimeSpan start, TimeSpan end, out TimeSpan startout, out TimeSpan endout, [JetBrains.Annotations.NotNull] Random r)
         {
             if (_randomizeTimeAmount == 0) {
@@ -965,30 +985,35 @@ namespace Database.Tables.BasicElements
             return true;
         }
 
-        private bool SetEveryDay(int totalsteps, [JetBrains.Annotations.NotNull] DateTime[] dts, TimeSpan mystarttime, TimeSpan myendtime, [ItemNotNull] [JetBrains.Annotations.NotNull] BitArray br,
+        private bool SetEveryDay([JetBrains.Annotations.NotNull] DateTime[] dts, TimeSpan mystarttime, TimeSpan myendtime, [ItemNotNull] [JetBrains.Annotations.NotNull] BitArray br,
             [JetBrains.Annotations.NotNull] Random r)
         {
-            for (var i = 0; i < totalsteps; i++) {
-                RandomizeTime(mystarttime, myendtime, out var start, out var end, r);
-                if (dts[i].DayOfYear % _dailyDaycount == 0 && dts[i].TimeOfDay >= start &&
-                    dts[i].TimeOfDay < end) {
-                    br[i] = true;
+            foreach (var (firstStep, endStep, start, end) in GetDailyWindows(dts, mystarttime, myendtime, r)) {
+                if (dts[firstStep].DayOfYear % _dailyDaycount != 0) {
+                    continue;
+                }
+                for (var i = firstStep; i < endStep; i++) {
+                    if (dts[i].TimeOfDay >= start && dts[i].TimeOfDay < end) {
+                        br[i] = true;
+                    }
                 }
             }
 
             return true;
         }
 
-        private bool SetEveryXMonths(int totalsteps, [JetBrains.Annotations.NotNull] DateTime[] dts, TimeSpan mystarttime, TimeSpan myendtime,
+        private bool SetEveryXMonths([JetBrains.Annotations.NotNull] DateTime[] dts, TimeSpan mystarttime, TimeSpan myendtime,
             [ItemNotNull] [JetBrains.Annotations.NotNull] BitArray br, [JetBrains.Annotations.NotNull] Random r)
         {
-            for (var i = 0; i < totalsteps; i++) {
-                var month = dts[i].Month;
-                var day = dts[i].Day;
-                RandomizeTime(mystarttime, myendtime, out var start, out var end, r);
-                if (month % _monthlyMonthCount == 0 && day == _monthlyDay && dts[i].TimeOfDay >= start &&
-                    dts[i].TimeOfDay < end) {
-                    br[i] = true;
+            foreach (var (firstStep, endStep, start, end) in GetDailyWindows(dts, mystarttime, myendtime, r)) {
+                var date = dts[firstStep];
+                if (date.Month % _monthlyMonthCount != 0 || date.Day != _monthlyDay) {
+                    continue;
+                }
+                for (var i = firstStep; i < endStep; i++) {
+                    if (dts[i].TimeOfDay >= start && dts[i].TimeOfDay < end) {
+                        br[i] = true;
+                    }
                 }
             }
             return true;
@@ -1191,40 +1216,41 @@ namespace Database.Tables.BasicElements
             return true;
         }
 
-        private bool SetWeekly(DateTime startDateTime, int totalsteps, [JetBrains.Annotations.NotNull] DateTime[] dts, TimeSpan mystarttime,
+        private bool SetWeekly(DateTime startDateTime, [JetBrains.Annotations.NotNull] DateTime[] dts, TimeSpan mystarttime,
             TimeSpan myendtime, [ItemNotNull] [JetBrains.Annotations.NotNull] BitArray br, [JetBrains.Annotations.NotNull] Random r)
         {
             Calendar c = new GregorianCalendar(GregorianCalendarTypes.USEnglish);
-            for (var i = 0; i < totalsteps; i++) {
-                var weekofyear = c.GetWeekOfYear(dts[i], CalendarWeekRule.FirstFourDayWeek, DayOfWeek.Monday);
-                var weeksinceStart = (int) ((dts[i] - startDateTime).TotalDays / 7);
-                var offsettedweek = weekofyear + _startWeek;
-                var dw = dts[i].DayOfWeek;
-                if (offsettedweek % _weeklyWeekCount == 0 && _startWeek < weeksinceStart) {
-                    if (WeeklyMonday && dw == DayOfWeek.Monday || WeeklyTuesday && dw == DayOfWeek.Tuesday ||
-                        WeeklyWednesday && dw == DayOfWeek.Wednesday ||
-                        WeeklyThursday && dw == DayOfWeek.Thursday || WeeklyFriday && dw == DayOfWeek.Friday ||
-                        WeeklySaturday && dw == DayOfWeek.Saturday || WeeklySunday && dw == DayOfWeek.Sunday) {
-                        RandomizeTime(mystarttime, myendtime, out var start, out var end, r);
-
-                        if (dts[i].TimeOfDay >= start && dts[i].TimeOfDay <= end) {
-                            br[i] = true;
-                        }
+            foreach (var (firstStep, endStep, start, end) in GetDailyWindows(dts, mystarttime, myendtime, r)) {
+                var date = dts[firstStep];
+                var weekOfYear = c.GetWeekOfYear(date, CalendarWeekRule.FirstFourDayWeek, DayOfWeek.Monday);
+                var dw = date.DayOfWeek;
+                var selectedDay = WeeklyMonday && dw == DayOfWeek.Monday || WeeklyTuesday && dw == DayOfWeek.Tuesday ||
+                                  WeeklyWednesday && dw == DayOfWeek.Wednesday || WeeklyThursday && dw == DayOfWeek.Thursday ||
+                                  WeeklyFriday && dw == DayOfWeek.Friday || WeeklySaturday && dw == DayOfWeek.Saturday ||
+                                  WeeklySunday && dw == DayOfWeek.Sunday;
+                if ((weekOfYear + _startWeek) % _weeklyWeekCount != 0 || !selectedDay) {
+                    continue;
+                }
+                for (var i = firstStep; i < endStep; i++) {
+                    var weeksSinceStart = (int) ((dts[i] - startDateTime).TotalDays / 7);
+                    if (_startWeek < weeksSinceStart && dts[i].TimeOfDay >= start && dts[i].TimeOfDay <= end) {
+                        br[i] = true;
                     }
                 }
             }
             return true;
         }
 
-        private bool SetWorkday(int totalsteps, [JetBrains.Annotations.NotNull] DateTime[] dts, [JetBrains.Annotations.NotNull] GeographicLocation geoloc, [JetBrains.Annotations.NotNull] Random r,
+        private bool SetWorkday([JetBrains.Annotations.NotNull] DateTime[] dts, [JetBrains.Annotations.NotNull] GeographicLocation geoloc, [JetBrains.Annotations.NotNull] Random r,
             TimeSpan mystarttime, TimeSpan myendtime, [ItemNotNull] [JetBrains.Annotations.NotNull] BitArray br, [JetBrains.Annotations.NotNull] string holidayKey, [JetBrains.Annotations.NotNull] out List<DateTime> bridgeDays)
         {
             var holidays = geoloc.GetHolidayDictWithBridge(r, holidayKey);
-            for (var i = 0; i < totalsteps; i++) {
-                if ((dts[i].DayOfWeek == DayOfWeek.Monday || dts[i].DayOfWeek == DayOfWeek.Tuesday ||
-                     dts[i].DayOfWeek == DayOfWeek.Wednesday || dts[i].DayOfWeek == DayOfWeek.Thursday ||
-                     dts[i].DayOfWeek == DayOfWeek.Friday) && !IsDayAHoliday(holidays, dts[i])) {
-                    RandomizeTime(mystarttime, myendtime, out var start, out var end, r);
+            foreach (var (firstStep, endStep, start, end) in GetDailyWindows(dts, mystarttime, myendtime, r)) {
+                var date = dts[firstStep];
+                if (date.DayOfWeek == DayOfWeek.Saturday || date.DayOfWeek == DayOfWeek.Sunday || IsDayAHoliday(holidays, date)) {
+                    continue;
+                }
+                for (var i = firstStep; i < endStep; i++) {
                     if (dts[i].TimeOfDay >= start && dts[i].TimeOfDay <= end) {
                         br[i] = true;
                     }
@@ -1239,16 +1265,18 @@ namespace Database.Tables.BasicElements
             return true;
         }
 
-        private bool SetYearly(int totalsteps, [JetBrains.Annotations.NotNull] DateTime[] dts, TimeSpan mystarttime, TimeSpan myendtime, [ItemNotNull] [JetBrains.Annotations.NotNull] BitArray br,
+        private bool SetYearly([JetBrains.Annotations.NotNull] DateTime[] dts, TimeSpan mystarttime, TimeSpan myendtime, [ItemNotNull] [JetBrains.Annotations.NotNull] BitArray br,
             [JetBrains.Annotations.NotNull] Random r)
         {
-            for (var i = 0; i < totalsteps; i++) {
-                var month = dts[i].Month;
-                var day = dts[i].Day;
-                RandomizeTime(mystarttime, myendtime, out var start, out var end, r);
-                if (month == _yearlyMonth && day == _yearlyDay && dts[i].TimeOfDay >= start &&
-                    dts[i].TimeOfDay <= end) {
-                    br[i] = true;
+            foreach (var (firstStep, endStep, start, end) in GetDailyWindows(dts, mystarttime, myendtime, r)) {
+                var date = dts[firstStep];
+                if (date.Month != _yearlyMonth || date.Day != _yearlyDay) {
+                    continue;
+                }
+                for (var i = firstStep; i < endStep; i++) {
+                    if (dts[i].TimeOfDay >= start && dts[i].TimeOfDay <= end) {
+                        br[i] = true;
+                    }
                 }
             }
             return true;
