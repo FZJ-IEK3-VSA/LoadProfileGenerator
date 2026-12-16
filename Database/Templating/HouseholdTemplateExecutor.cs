@@ -261,7 +261,7 @@ namespace Database.Templating {
                 }
 
                 var variableNumberofTraits = entry.TraitCountMax - entry.TraitCountMin;
-                var numberofTraits = rnd.Next(variableNumberofTraits) + entry.TraitCountMin;
+                var numberofTraits = rnd.Next(variableNumberofTraits + 1) + entry.TraitCountMin;
                 var successes = 0;
                 var traitexists = 0;
                 var classificationexists = 0;
