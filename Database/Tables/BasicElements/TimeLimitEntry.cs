@@ -920,11 +920,9 @@ namespace Database.Tables.BasicElements
                 return;
             }
             var minutes = (int) (r.Next((int) (_randomizeTimeAmount * 2.0)) - _randomizeTimeAmount / 2.0);
-            var ts1 = new TimeSpan(0, minutes, 0);
-            startout = start.Add(ts1);
-            var minutes2 = (int) (r.Next((int) (_randomizeTimeAmount * 2.0)) - _randomizeTimeAmount / 2.0);
-            var ts2 = new TimeSpan(0, minutes2, 0);
-            endout = end.Add(ts2);
+            var offset = TimeSpan.FromMinutes(minutes);
+            startout = start.Add(offset);
+            endout = end.Add(offset);
         }
 
         public override void SaveToDB()
