@@ -919,7 +919,7 @@ namespace Database.Tables.BasicElements
                 endout = end;
                 return;
             }
-            var minutes = (int) (r.Next((int) (_randomizeTimeAmount * 2.0)) - _randomizeTimeAmount / 2.0);
+            var minutes = r.Next(-_randomizeTimeAmount, _randomizeTimeAmount + 1);
             var offset = TimeSpan.FromMinutes(minutes);
             startout = start.Add(offset);
             endout = end.Add(offset);
