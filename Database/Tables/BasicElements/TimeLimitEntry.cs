@@ -913,6 +913,10 @@ namespace Database.Tables.BasicElements
             SetTree(result);
         }
 
+        /// <summary>
+        /// Splits the timesteps into calendar days and draws one randomized time window per day.
+        /// EndStep is exclusive.
+        /// </summary>
         [JetBrains.Annotations.NotNull]
         private IEnumerable<(int FirstStep, int EndStep, TimeSpan Start, TimeSpan End)> GetDailyWindows(
             [JetBrains.Annotations.NotNull] DateTime[] dts, TimeSpan startTime, TimeSpan endTime, [JetBrains.Annotations.NotNull] Random random)
@@ -932,6 +936,9 @@ namespace Database.Tables.BasicElements
             }
         }
 
+        /// <summary>
+        /// Shifts start and end by up to +/- RandomizeTimeAmount minutes (inclusive).
+        /// </summary>
         private void RandomizeTime(TimeSpan start, TimeSpan end, out TimeSpan startout, out TimeSpan endout, [JetBrains.Annotations.NotNull] Random r)
         {
             if (_randomizeTimeAmount == 0) {
@@ -1231,6 +1238,7 @@ namespace Database.Tables.BasicElements
                     continue;
                 }
                 for (var i = firstStep; i < endStep; i++) {
+                    // Checked per step, since the simulation may not start at midnight and the week can then change mid-day.
                     var weeksSinceStart = (int) ((dts[i] - startDateTime).TotalDays / 7);
                     if (_startWeek < weeksSinceStart && dts[i].TimeOfDay >= start && dts[i].TimeOfDay <= end) {
                         br[i] = true;

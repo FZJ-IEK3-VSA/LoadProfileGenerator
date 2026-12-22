@@ -140,6 +140,7 @@ namespace Database.Tests.Tables
         }
 
         [Theory]
+        // 121 minutes for the modes that include the end minute, 120 for those that exclude it
         [InlineData(PermissionMode.EveryXDay, 15, 120)]
         [InlineData(PermissionMode.EveryXDay, 1, 120)]
         [InlineData(PermissionMode.EveryXDay, 0, 120)]

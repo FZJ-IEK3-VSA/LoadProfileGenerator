@@ -100,6 +100,7 @@ namespace Database.Templating {
                         throw new DataIntegrityException("An minimum number of vacations of 0 makes no sense..");
                     }
 
+                    // + 1 because the upper bound of Next() is exclusive; same for the number of vacations below
                     var totalVacationDays = template.MinTotalVacationDays + rnd.Next(vacationSpan + 1);
 
                     // figure out the duration of the vacations
@@ -261,6 +262,7 @@ namespace Database.Templating {
                 }
 
                 var variableNumberofTraits = entry.TraitCountMax - entry.TraitCountMin;
+                // + 1 because the upper bound of Next() is exclusive
                 var numberofTraits = rnd.Next(variableNumberofTraits + 1) + entry.TraitCountMin;
                 var successes = 0;
                 var traitexists = 0;
