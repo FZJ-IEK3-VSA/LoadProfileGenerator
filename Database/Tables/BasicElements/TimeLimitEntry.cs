@@ -939,10 +939,9 @@ namespace Database.Tables.BasicElements
                 endout = end;
                 return;
             }
-            var minutes = r.Next(-_randomizeTimeAmount, _randomizeTimeAmount + 1);
-            var offset = TimeSpan.FromMinutes(minutes);
-            startout = start.Add(offset);
-            endout = end.Add(offset);
+            // Independent offsets are intentional: they vary the duration of the interval as well as its position.
+            startout = start.Add(TimeSpan.FromMinutes(r.Next(-_randomizeTimeAmount, _randomizeTimeAmount + 1)));
+            endout = end.Add(TimeSpan.FromMinutes(r.Next(-_randomizeTimeAmount, _randomizeTimeAmount + 1)));
         }
 
         public override void SaveToDB()

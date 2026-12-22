@@ -148,7 +148,7 @@ namespace Database.Tests.Tables
         [InlineData(PermissionMode.EveryWorkday, 15, 121)]
         [InlineData(PermissionMode.Yearly, 15, 121)]
         [Trait(UnitTestCategories.Category, UnitTestCategories.BasicTest)]
-        public void RandomizedWindowUsesOneOffsetPerCalendarDay(PermissionMode mode, int amount, int allowedMinutes)
+        public void RandomizedWindowUsesIndependentStartAndEndOffsetsPerCalendarDay(PermissionMode mode, int amount, int allowedMinutes)
         {
             var entry = TimeLimitEntry.CreateDefaultEntry(-1, null, "", new ObservableCollection<DateBasedProfile>());
             entry.RepeaterType = mode;
@@ -161,34 +161,44 @@ namespace Database.Tests.Tables
             var start = new DateTime(2023, 12, 25);
             const int days = 8;
             const int minutesPerDay = 24 * 60;
-            var random = new AlternatingBoundsRandom();
+            var random = new BoundsRandom();
             var temperature = new TemperatureProfile("test", null, "", "", Guid.NewGuid().ToStrGuid());
             var location = new GeographicLocation("", null, null, Guid.NewGuid().ToStrGuid());
             var allowed = entry.GetOneYearArray(TimeSpan.FromMinutes(1), start, start.AddDays(days), temperature,
                 location, random, new List<VacationTimeframe>(), "test", out _, 0, 0, 0, 0);
 
-            random.OffsetDraws.Should().Be(amount == 0 ? 0 : days);
+            random.OffsetDraws.Should().Be(amount == 0 ? 0 : 2 * days);
             for (var day = 0; day < days; day++) {
                 var eligible = mode switch {
                     PermissionMode.EveryXDay => true,
                     PermissionMode.EveryWorkday => day != 5 && day != 6,
                     _ => day == 7
                 };
-                var offset = day % 2 == 0 ? -amount : amount;
-                var firstMinute = day * minutesPerDay + 6 * 60 + offset;
+                var startOffset = BoundsRandom.UsesUpperBound(2 * day) ? amount : -amount;
+                var endOffset = BoundsRandom.UsesUpperBound(2 * day + 1) ? amount : -amount;
+                var firstMinute = day * minutesPerDay + 6 * 60 + startOffset;
+                var length = eligible ? allowedMinutes + endOffset - startOffset : 0;
                 var actual = Enumerable.Range(day * minutesPerDay, minutesPerDay).Where(i => allowed[i]);
-                actual.Should().Equal(Enumerable.Range(firstMinute, eligible ? allowedMinutes : 0));
+                actual.Should().Equal(Enumerable.Range(firstMinute, length));
             }
         }
 
-        private sealed class AlternatingBoundsRandom : Random
+        /// <summary>
+        /// Returns only the bounds of the requested range. The (start, end) pairs of consecutive days cycle
+        /// through all four combinations: both early, both late, shortest window, longest window.
+        /// </summary>
+        private sealed class BoundsRandom : Random
         {
+            private static readonly bool[] UpperBounds = { false, false, true, true, true, false, false, true };
+
             public int OffsetDraws { get; private set; }
 
             public override int Next(int minValue, int maxValue)
             {
-                return OffsetDraws++ % 2 == 0 ? minValue : maxValue - 1;
+                return UsesUpperBound(OffsetDraws++) ? maxValue - 1 : minValue;
             }
+
+            public static bool UsesUpperBound(int draw) => UpperBounds[draw % UpperBounds.Length];
         }
 
         public TimeLimitEntryTests([JetBrains.Annotations.NotNull] ITestOutputHelper testOutputHelper) : base(testOutputHelper)
